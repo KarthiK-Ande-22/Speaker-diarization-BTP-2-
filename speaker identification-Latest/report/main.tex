@@ -1,0 +1,166 @@
+\documentclass[11pt,a4paper]{article}
+
+% ------------------------------------------------------------------ packages
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+
+% ------------------------------------------------------------------ style
+\definecolor{spkA}{HTML}{2B6496}
+\definecolor{spkB}{HTML}{A84A26}
+\definecolor{cloud}{HTML}{6A4EA5}
+\definecolor{codebg}{HTML}{F4F4F1}
+\definecolor{boxline}{HTML}{8C8C84}
+\newcommand{\A}{\textcolor{spkA}{\textbf{A}}}
+\newcommand{\B}{\textcolor{spkB}{\textbf{B}}}
+\newcommand{\SpA}{\textcolor{spkA}{\textbf{Speaker A}}}
+\newcommand{\SpB}{\textcolor{spkB}{\textbf{Speaker B}}}
+\newcommand{\opt}{\textcolor{cloud}{\textsf{optional, online}}}
+\newcommand{\feat}[1]{\texttt{\small #1}}
+\newcommand{\file}[1]{\texttt{\small #1}}
+\newcommand{\rupee}{Rs.\,}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\captionsetup{font=small,labelfont=bf}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,
+        rulecolor=\color{black!15},breaklines=true,columns=fullflexible,xleftmargin=4pt,xrightmargin=4pt,
+        literate={→}{{$\rightarrow$}}1}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Doctor--Patient Role Identification}
+\fancyhead[R]{\small BTP-2 Project Report}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setcounter{tocdepth}{2}
+\emergencystretch=2em
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
+\tikzset{
+  blk/.style={draw=boxline, rounded corners=3pt, fill=white, align=center, font=\small, inner sep=5pt},
+  ext/.style={blk, draw=cloud, dashed, fill=cloud!6},
+  store/.style={blk, fill=black!4},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!60},
+  darr/.style={arr, dashed, draw=cloud},
+  lbl/.style={font=\scriptsize\itshape, text=black!60, fill=white, inner sep=1pt},
+}
+
+\begin{document}
+
+% ------------------------------------------------------------------ title page
+\begin{titlepage}
+\centering
+\vspace*{2.5cm}
+{\Large B.Tech Project (BTP-2) Report\par}
+\vspace{1.2cm}
+{\Huge\bfseries Doctor--Patient Role Identification\par}
+\vspace{0.4cm}
+{\Large in Recorded Medical Consultations\par}
+\vspace{0.8cm}
+{\large Speaker diarization, multimodal feature extraction and an LLM-based decision,\\
+with a web application that runs the whole pipeline\par}
+\vspace{2.5cm}
+{\large
+\begin{tabular}{@{}l l@{}}
+Ande Karthik & 2023102009 \\[3pt]
+Kalluri Roshan Lal & 2023102010 \\
+\end{tabular}\par}
+\vspace{0.8cm}
+{\large Guidance: Prof.\ Parameshwari Krishnamurthy\par}
+\vfill
+{\large December 2026\par}
+\end{titlepage}
+
+% ------------------------------------------------------------------ abstract
+\begin{abstract}
+\noindent Speaker diarization tells us that a recorded consultation has two speakers, \SpA{} (whoever talks first)
+and \SpB, but not which of them is the doctor. This project builds a complete system that decides the roles and reports
+a confidence. A recording first goes through speaker diarization (pyannote, with an extra voice re-check), which
+produces the turns of A and B. Three independent groups of evidence are then measured for each speaker: how they speak
+(10 acoustic and timing features computed with Praat), which medical words they use (a biomedical named entity
+recognition model on the transcript), and how they look on video (face detection, face-to-voice linking and zero-shot
+image checks with CLIP). Only these measured values, with the speakers renamed X and Y, are given to a large language
+model (Sarvam), which is asked once for every combination of the three groups; the answer with all groups is the final
+decision, and its stated confidence is the score. Every step runs on a laptop CPU by default. For four steps an online
+model can be chosen instead: the ElevenLabs Voice Isolator, Scribe speech-to-text and entity detection, and Sarvam's
+speech-to-text for Indian languages, which can also translate Telugu to English. A Flask and React web application
+runs the whole pipeline, shows every stage's output and live log, lets the user choose the models, stop an analysis,
+re-run a recording with other models, and read a transcript in English or in the original language. On the main test
+video (MerloLab, English, 6.5 minutes) all seven feature combinations identified the doctor, with a final confidence of
+0.95; on a 24-second Telugu recording the system, using Sarvam's translation, identified the doctor with confidence 0.82.
+On a real 3.6-minute Telugu consultation recorded in a hospital, the local transcript failed and the video evidence was
+weak, so the system named a doctor with a low confidence of 0.62, which shows where it must improve for real data.
+The report describes every part of the system, the reasons behind each choice, the results, the problems met during
+development and the limits of the current evaluation.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\input{sections/01_introduction}
+\FloatBarrier
+\input{sections/02_architecture}
+\FloatBarrier
+\input{sections/03_audio_steps}
+\FloatBarrier
+\input{sections/04_feature_steps}
+\FloatBarrier
+\input{sections/05_decision}
+\FloatBarrier
+\input{sections/06_online_models}
+\FloatBarrier
+\input{sections/07_website}
+\input{sections/08_results}
+\FloatBarrier
+\input{sections/085_real_data}
+\FloatBarrier
+\input{sections/09_development}
+\FloatBarrier
+\input{sections/10_conclusion}
+
+% ------------------------------------------------------------------ references
+\begin{thebibliography}{99}
+\addcontentsline{toc}{section}{References}
+\small
+\bibitem{bredin2023} H.~Bredin, ``pyannote.audio 2.1 speaker diarization pipeline: principle, benchmark, and recipe,'' in \emph{Proc. Interspeech}, 2023.
+\bibitem{heldner2010} M.~Heldner and J.~Edlund, ``Pauses, gaps and overlaps in conversations,'' \emph{Journal of Phonetics}, vol.~38, no.~4, pp.~555--568, 2010.
+\bibitem{praat} P.~Boersma and D.~Weenink, ``Praat: doing phonetics by computer,'' \url{https://www.praat.org}.
+\bibitem{dejong2009} N.~H.~de~Jong and T.~Wempe, ``Praat script to detect syllable nuclei and measure speech rate automatically,'' \emph{Behavior Research Methods}, vol.~41, no.~2, pp.~385--390, 2009.
+\bibitem{ospina2019} N.~Singh~Ospina \emph{et al.}, ``Eliciting the patient's agenda: secondary analysis of recorded clinical encounters,'' \emph{Journal of General Internal Medicine}, vol.~34, pp.~36--40, 2019.
+\bibitem{whisper} A.~Radford \emph{et al.}, ``Robust speech recognition via large-scale weak supervision,'' in \emph{Proc. ICML}, 2023.
+\bibitem{distilbert} V.~Sanh, L.~Debut, J.~Chaumond and T.~Wolf, ``DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter,'' arXiv:1910.01108, 2019.
+\bibitem{yunet} W.~Wu, H.~Peng and S.~Yu, ``YuNet: A tiny millisecond-level face detector,'' \emph{Machine Intelligence Research}, vol.~20, pp.~656--665, 2023.
+\bibitem{clip} A.~Radford \emph{et al.}, ``Learning transferable visual models from natural language supervision,'' in \emph{Proc. ICML}, 2021.
+\bibitem{sarvamdocs} Sarvam AI, API documentation and pricing, \url{https://docs.sarvam.ai}.
+\end{thebibliography}
+
+\appendix
+\input{sections/11_appendix}
+
+\end{document}

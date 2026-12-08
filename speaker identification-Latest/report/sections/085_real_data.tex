@@ -1,0 +1,116 @@
+% ==================================================================
+\section{Real data example}
+\label{sec:realdata}
+
+To see how the system behaves outside the acted test video, it was run on a real consultation recorded in a hospital.
+
+\textbf{The recording.} A 3\,min\,36\,s video (720p) in Telugu, filmed with a fixed camera in a hospital room. Besides
+the doctor and the patient, other people (such as relatives) appear in the picture. It was uploaded on the website with
+the default local models and the language set to Telugu, so the audio never left the computer; only the measured values
+reached the LLM. Faces and personal details are not shown in this report. Who the doctor is was not labelled for this
+recording, so the answer below is not scored.
+
+% ------------------------------------------------------------------
+\subsection{What each step found}
+\begin{itemize}
+  \item \textbf{Who spoke when} (4\,min\,53\,s). Two speakers: \SpA{} talked for 2\,min\,18\,s (68\,\%, 15 turns) and
+        \SpB{} for 1\,min\,5\,s (32\,\%, 15 turns); both talked at once for 6.4\,s. The voice re-check moved 1 of 46
+        pieces.
+  \item \textbf{Speech features} (1\,s). Worked normally, because they do not need the words
+        (Table~\ref{tab:real-features}).
+  \item \textbf{Transcript} (Whisper medium, 27\,min\,38\,s). Failed: instead of the conversation, Whisper produced one
+        garbled line of repeated Telugu syllables, and 29 of the 30 turns stayed empty. Whisper medium is weak on Telugu,
+        and the laptop was short of memory.
+  \item \textbf{Medical terms} (8\,s). None, because there was no transcript; all four medical features are zero.
+  \item \textbf{Video features} (3\,min\,34\,s). The face detector found 22,331 faces in 2,161 frames, about ten per
+        frame, because several people were in the room; the two largest faces in each frame were kept. Both people were
+        always on screen, so only mouth movement could link faces to voices: the link confidence is 0.57, close to
+        chance. Speaker B's pictures were mostly one person in scrubs and a surgical cap, but Speaker A's pictures mixed
+        several people, so the clothing scores came out almost equal.
+  \item \textbf{Role decision} (5\,s). Speaker A, with a confidence of \textbf{0.62} (Table~\ref{tab:real-combinations}).
+\end{itemize}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{@{}l r r c@{}}
+\toprule
+\textbf{Feature} & \textbf{A} & \textbf{B} & \textbf{Points to} \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Speech}} \\
+talk share & 0.681 & 0.319 & \A \\
+median turn length (s) & 2.058 & 1.620 & \B \\
+turn length variation & 1.487 & 1.198 & \A \\
+interruptions per minute & 0 & 0.833 & \B \\
+initiative share & 0.429 & 0.571 & \B \\
+response gap (s) & 0.370 & 0.265 & \B \\
+pitch variation (semitones) & 1.987 & 2.610 & \A \\
+rising turn ends & 0.222 & 0 & (no expectation) \\
+articulation rate (syllables/s) & 4.886 & 4.982 & \B \\
+pause rate (per minute) & 26.50 & 3.71 & \B \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Medical terms}} \\
+M1--M4 (no transcript, no terms) & 0 & 0 & -- \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Video}} \\
+V1 medical clothing & 0.865 & 0.825 & \A \\
+V2 stethoscope & 0.496 & 0.437 & \A \\
+V3 notes or computer & 0.691 & 0.747 & \B \\
+V4 face-to-voice link confidence & 0.569 & 0.569 & -- \\
+\bottomrule
+\end{tabular}
+\caption{Every feature of the real recording and the speaker it points to under the expected directions (which the LLM
+never sees). Speech: 3 of 9 voting features point to A and 6 to B; video: 2 of 3 point to A, by small margins.}
+\label{tab:real-features}
+\end{table}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{@{}l c r@{}}
+\toprule
+\textbf{Features given to the LLM} & \textbf{Doctor} & \textbf{Confidence} \\
+\midrule
+Speech & \A & 0.78 \\
+Medical terms (none found) & \B & 0.55 \\
+Video & \A & 0.58 \\
+Speech + medical terms & \A & 0.55 \\
+Speech + video & \B & 0.68 \\
+Medical terms + video & \A & 0.58 \\
+\midrule
+\textbf{All three (final)} & \A & \textbf{0.62} \\
+\bottomrule
+\end{tabular}
+\caption{All seven questions for the real recording. Five chose A and two chose B.}
+\label{tab:real-combinations}
+\end{table}
+
+\begin{figure}[!htbp]
+  \begin{minipage}[t]{0.485\linewidth}
+    \vspace{0pt}\centering
+    \includegraphics[width=\linewidth]{figures/real_diarization.png}
+    \caption{Step 1 of the real recording on the website: talking time and the timeline of A and B.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.485\linewidth}
+    \vspace{0pt}\centering
+    \includegraphics[width=\linewidth]{figures/real_decision.png}
+    \caption{Step 6 of the real recording: Speaker A as the doctor with 62\,\%, and the LLM's reasons.}
+  \end{minipage}
+\end{figure}
+
+% ------------------------------------------------------------------
+\subsection{What this example shows}
+\begin{enumerate}[leftmargin=*, itemsep=4pt]
+  \item \textbf{Speaker diarization and speech features work on real Telugu audio.} Neither needs to understand the
+        language.
+  \item \textbf{The local transcript is the weak link for Telugu.} Whisper medium could not transcribe this recording,
+        and without a transcript the medical-term evidence disappears. A Telugu speech-to-text model is needed, such as
+        the online Sarvam option (with the patient's consent).
+  \item \textbf{Real rooms are harder than the test video.} More than two people, and a fixed camera that always shows
+        both of them, make the face-to-voice link weak (0.57) and the clothing scores almost equal.
+  \item \textbf{Weak evidence gives low and mixed answers.} Five of the seven combinations chose A and two chose B, and
+        the final confidence is only 0.62 (MerloLab: 0.95). The low confidence correctly signals that this answer should
+        not be trusted much.
+  \item \textbf{The LLM leaned on talking time.} Under the expected directions most speech features point to B, but the
+        LLM chose A mainly because A talks 68\,\% of the time. Its reasons also misread two numbers: it described the
+        interruption values the wrong way round (it is B who starts talking while A is speaking), and it called A's share
+        of rising turn ends ``lower'' although it is higher (0.222 against 0).
+\end{enumerate}

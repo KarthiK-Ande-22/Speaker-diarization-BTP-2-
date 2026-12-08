@@ -1,0 +1,144 @@
+% ==================================================================
+\section{Feature steps: medical terms and video}
+\label{sec:features}
+
+% ------------------------------------------------------------------
+\subsection{Step 4: Medical terms}
+\textbf{Functionality.} Finds the medical words each speaker said and turns them into four features. The idea:
+doctors tend to say treatment and test words; patients tend to describe symptoms and history.
+
+\textbf{Models.}
+\begin{itemize}
+  \item \textbf{d4data/biomedical-ner-all} (\url{https://huggingface.co/d4data/biomedical-ner-all}, default): a
+        DistilBERT~\cite{distilbert} token classifier with 43 entity types, trained on clinical case reports
+        (MACCROBAT), run offline. \emph{Why:} free, runs on CPU, and separates treatment and test words
+        from symptom and history words, which is exactly the doctor/patient split needed.
+  \item \textbf{NLTK part-of-speech tagger} (\url{https://www.nltk.org}). \emph{Why:} medical terms are
+        nouns; requiring a noun removes false hits such as ``successful'' or ``fall'' used as a verb.
+  \item \textbf{ElevenLabs entity detection} (\opt, medical category). \emph{Why:} very clean terms (drugs, conditions,
+        procedures and tests) from the same Scribe request, but no symptoms, body parts or history.
+\end{itemize}
+
+\textbf{How it works (default).}
+\begin{enumerate}
+  \item Split each turn of the transcript into sentences and run the NER model on each sentence.
+  \item Keep a term only if the model's score is at least 0.5, it has at least three letters, it is not only common
+        words, and one of its words is a noun in that sentence. (Contractions such as ``i'm'' are split and ``I''
+        capitalised first, so the tagger does not mistake them for verbs.)
+  \item Group the entity types into two sides (Table~\ref{tab:sides}). A term is ``in a question'' if its sentence
+        ends with a question mark.
+\end{enumerate}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l L L@{}}
+\toprule
+& \textbf{Doctor side} & \textbf{Patient side} \\
+\midrule
+d4data NER & Medication, Dosage, Administration, Diagnostic procedure (test), Therapeutic procedure (treatment)
+           & Sign or symptom, Biological structure (body part), History, Family history, Disease or disorder \\
+ElevenLabs & drug, medical process (procedure or test), clinical measurement & condition, injury \\
+\bottomrule
+\end{tabularx}
+\caption{Entity types grouped into doctor-side and patient-side terms.}
+\label{tab:sides}
+\end{table}
+
+\textbf{Features.} For speaker $s$ with $W_s$ words in the transcript:
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l L l@{}}
+\toprule
+\# & \textbf{Feature} & \textbf{How it is computed} & \textbf{Higher for} \\
+\midrule
+M1 & \feat{treatment\_test\_per\_100w} & $100\times$ doctor-side terms $/\,W_s$ & doctor \\
+M2 & \feat{symptom\_history\_statements\_per\_100w} & $100\times$ patient-side terms in statements $/\,W_s$ & patient \\
+M3 & \feat{symptom\_questions\_per\_100w} & $100\times$ patient-side terms in questions $/\,W_s$ & doctor \\
+M4 & \feat{treatment\_test\_first\_share} & share of the different doctor-side terms (singular and plural counted as one) that this speaker said first & doctor \\
+\bottomrule
+\end{tabularx}
+\caption{Medical-term features.}
+\end{table}
+
+\textbf{Results.} Every term with its turn, speaker, sentence, type, side, whether it was in a question and the
+model's score, and the four features for A and B. With ElevenLabs entities each term is given to the speaker talking at
+that moment (Step~1), and the same four features are computed.
+
+\textbf{MerloLab.} 13 terms. The doctor (A) said ``antibiotics'' and ``medications''; the patient (B) described
+``asthma'', ``ear infections'' and ``going into labor early''. Some hits are wrong (``ten years'', ``change''). On the
+same audio ElevenLabs entity detection found 9 terms, all of them real medical terms.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/web_medical.png}
+  \caption{Step 4 on the website: the terms each speaker said, grouped into treatment/test and symptom/history terms,
+  and the four features.}
+\end{figure}
+
+% ------------------------------------------------------------------
+\subsection{Step 5: Video features}
+\textbf{Functionality.} Finds the two people in the video, works out which one is Speaker A and which is B, and checks
+what each person wears and holds. Skipped automatically for audio-only files.
+
+\textbf{Models.}
+\begin{itemize}
+  \item \textbf{YuNet} face detector~\cite{yunet} (OpenCV Zoo, \url{https://github.com/opencv/opencv_zoo}). \emph{Why:} small and fast, works on low-resolution video.
+  \item \textbf{SFace} face recognition (OpenCV Zoo).
+        \emph{Why:} a fingerprint for every face, so faces of the same person can be grouped.
+  \item \textbf{k-means} (scikit-learn). \emph{Why:} splits the fingerprints into exactly two people.
+  \item \textbf{CLIP} (openai/clip-vit-base-patch32)~\cite{clip}
+        (\url{https://huggingface.co/openai/clip-vit-base-patch32}). \emph{Why:} compares a picture with text
+        descriptions with no training data (zero-shot), so no labelled hospital images are needed.
+\end{itemize}
+
+\textbf{How it works.}
+\begin{enumerate}
+  \item \textbf{Faces.} YuNet looks at 10 frames per second (frames enlarged from 320 to 640 pixels wide) and keeps faces
+        with a detector score of at least 0.6.
+  \item \textbf{People.} SFace fingerprints of faces of at least 30 pixels are grouped into two people with k-means. Two
+        faces in the same frame are always two different people. P1 is the person seen first.
+  \item \textbf{Link people to voices}, using Step~1's one-speaker-at-a-time segments:
+        \begin{itemize}
+          \item \emph{On-screen vote}: when only one person is visible, they get a vote for whoever is talking at that
+                moment (editors usually show the speaker).
+          \item \emph{Mouth vote}: when both are visible, the person whose mouth area changed more in the last 0.1\,s
+                (minus the change around the eyes, which cancels head movement) gets the vote.
+        \end{itemize}
+        Votes are divided by each speaker's number of frames and the link with more votes wins. The link confidence is
+        the share of votes that agree, from 0.5 (no information) to 1.
+  \item \textbf{Looks.} Once per second CLIP sees a picture of each person (the face and the body below it, stopping
+        halfway to another face). For each check it gives the probability of the ``yes'' descriptions against the ``no''
+        description, averaged over all pictures of that person. The descriptions were written before running and were
+        not tuned.
+\end{enumerate}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l L l@{}}
+\toprule
+\# & \textbf{Feature} & \textbf{CLIP ``yes'' vs ``no'' descriptions} & \textbf{Higher for} \\
+\midrule
+V1 & \feat{medical\_clothing\_prob} & a white doctor's coat; medical scrubs vs everyday casual clothes & doctor \\
+V2 & \feat{stethoscope\_prob} & a stethoscope around the neck vs nothing around the neck & doctor \\
+V3 & \feat{notes\_or\_computer\_prob} & holding a clipboard or notes; using a computer vs empty hands & doctor \\
+V4 & \feat{face\_link\_confidence} & how much to trust V1--V3 (the same value for both speakers) & -- \\
+\bottomrule
+\end{tabularx}
+\caption{Video features. A fourth check (hospital gown or bed) was tried and removed (Section~\ref{sec:development}).}
+\end{table}
+
+\textbf{Results.} Every face found (time, person, position, mouth and eye movement, who was talking, CLIP scores), a
+contact sheet with eight pictures of each person labelled with the linked speaker (to check the grouping by eye), the
+votes and confidence of each link signal, and the video features. Run time: 3--5 minutes for MerloLab, about 1.6\,GB of
+memory.
+
+\textbf{MerloLab.} 5,126 faces. The doctor (white coat, stethoscope) was correctly linked to A. On-screen votes gave
+0.91; mouth votes gave 0.50 (chance: at 240p the lips are too small to see); combined 0.70. All three checks point to A:
+white coat 0.996 vs 0.673, stethoscope 0.962 vs 0.224, notes 0.966 vs 0.904.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/web_video.png}
+  \caption{Step 5 on the website: the face-to-voice link confidence from each signal, pictures of each person labelled
+  with the speaker they were matched to, and the CLIP feature table.}
+\end{figure}
