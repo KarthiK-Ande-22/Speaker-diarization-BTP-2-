@@ -1,7 +1,7 @@
 // Shapes of the data sent by the Flask server (web/server/app.py).
 
 export type Speaker = "A" | "B";
-export type StageStatus = "waiting" | "running" | "done" | "failed" | "skipped";
+export type StageStatus = "waiting" | "running" | "done" | "failed" | "skipped" | "stopped";
 
 export interface Stage {
   key: string;
@@ -20,14 +20,14 @@ export interface ModelOption {
   key: string;
   label: string;
   short: string;
-  cloud?: boolean;
+  cloud?: string; // the online service the audio is sent to ("ElevenLabs", "Sarvam")
 }
 
-/** GET /api/models: the choices of each part (the first is the default) and whether ElevenLabs is set up. */
+/** GET /api/models: the choices of each part (the first is the default) and which online services are set up. */
 export interface ModelChoicesInfo {
   models: Record<ModelPart, { title: string; help: string; options: ModelOption[] }>;
   defaults: Models;
-  elevenlabs: boolean;
+  available: Record<string, boolean>;
 }
 
 export interface Job {
@@ -43,6 +43,7 @@ export interface Job {
   models_used: { part: ModelPart; title: string; label: string; cloud: boolean }[];
   stages: Stage[];
   running: boolean;
+  stopping: boolean; // a stop was asked for and the running stage is being ended
 }
 
 export interface FeatureRow {
@@ -66,7 +67,19 @@ export interface TranscriptTurn {
   speaker: Speaker;
   start: number;
   end: number;
-  text: string;
+  text: string; // the version the next steps use
+  english?: string; // both versions, when the model gave two (Sarvam)
+  original?: string;
+}
+
+export type TranscriptVersion = "english" | "original";
+
+/** Which model wrote the transcript, its language (e.g. "te-IN") and the versions saved. */
+export interface TranscriptInfo {
+  model: string;
+  language: string | null;
+  primary: TranscriptVersion;
+  versions: TranscriptVersion[];
 }
 
 export interface MedicalTerm {
@@ -104,6 +117,7 @@ export interface Results {
   };
   speech?: { features: FeatureRow[] };
   transcript?: TranscriptTurn[];
+  transcript_info?: TranscriptInfo;
   medical?: { features: FeatureRow[]; terms: MedicalTerm[] };
   video?: { features: FeatureRow[]; link: Record<string, number | null>; faces: number | null; image: boolean };
   decision?: {
@@ -147,4 +161,5 @@ export interface RunningStatus {
   started: string | null;
   number: number | null;
   total: number;
+  stopping?: boolean;
 }

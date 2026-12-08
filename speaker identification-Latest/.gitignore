@@ -14,3 +14,6 @@ web/frontend/dist/
 # Docs are kept on this computer only, except the main README
 *.md
 !/README.md
+
+# Server log
+*.log

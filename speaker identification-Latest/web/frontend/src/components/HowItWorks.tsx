@@ -38,7 +38,7 @@ export default function HowItWorks() {
               <p>{description}</p>
               <div className="how-tools">
                 {tools.map((tool) => (
-                  <span key={tool} className={`tag${tool.startsWith("ElevenLabs") ? " tag-cloud" : ""}`}>
+                  <span key={tool} className={`tag${tool.startsWith("ElevenLabs") || tool.startsWith("Sarvam") ? " tag-cloud" : ""}`}>
                     {tool}
                   </span>
                 ))}

@@ -218,6 +218,11 @@ def link_people(faces, exclusive):
 
 # ---------------------------------------------------------------- 4. looks (CLIP)
 
+def embedding(output):
+    """CLIP's projected embedding: a tensor in transformers 4, the pooler_output field in transformers 5."""
+    return output if hasattr(output, "norm") else output.pooler_output
+
+
 def describe(faces):
     """Average CLIP probability of each description, per person."""
     import torch
@@ -227,7 +232,7 @@ def describe(faces):
     processor = CLIPProcessor.from_pretrained(CLIP_MODEL)
     texts = [t for yes, no in PROMPTS.values() for t in yes + no]
     with torch.no_grad():
-        text = model.get_text_features(**processor(text=texts, return_tensors="pt", padding=True))
+        text = embedding(model.get_text_features(**processor(text=texts, return_tensors="pt", padding=True)))
         text = text / text.norm(dim=-1, keepdim=True)
         scores = {}
         for person in ("P1", "P2"):
@@ -236,7 +241,8 @@ def describe(faces):
                 continue
             for i in range(0, len(shown), 32):
                 batch = shown[i:i + 32]
-                image = model.get_image_features(**processor(images=[f["crop"] for f in batch], return_tensors="pt"))
+                image = embedding(model.get_image_features(**processor(images=[f["crop"] for f in batch],
+                                                                       return_tensors="pt")))
                 logits = model.logit_scale.exp() * (image / image.norm(dim=-1, keepdim=True)) @ text.T
                 position = 0
                 for name, (yes, no) in PROMPTS.items():

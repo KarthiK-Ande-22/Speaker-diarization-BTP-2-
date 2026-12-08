@@ -9,8 +9,10 @@ data/<id>/logs/<stage>.log.
 
 import hashlib
 import json
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -36,21 +38,25 @@ STAGES = [
 FEATURE_STAGES = ("speech", "medical", "video")
 
 # The model choices the website offers. The first option of each is the default: our own pipeline, on this
-# computer. "short" is how the recordings list names the choice ("" = not mentioned).
+# computer. "short" is how the recordings list names the choice ("" = not mentioned); "cloud" names the service the
+# audio is sent to (its key must be in .env: CLOUD_KEYS).
 MODELS = {
     "clean": {"title": "Clean audio", "help": "remove background noise before finding speakers and writing the transcript",
               "options": [{"key": "off", "label": "Off", "short": ""},
-                          {"key": "isolator", "label": "ElevenLabs Voice Isolator", "short": "cleaned audio", "cloud": True}]},
+                          {"key": "isolator", "label": "ElevenLabs Voice Isolator", "short": "cleaned audio", "cloud": "ElevenLabs"}]},
     "diarization": {"title": "Who spoke when", "help": "the model that finds the two speakers",
                     "options": [{"key": "pyannote", "label": "pyannote community-1", "short": "pyannote"},
-                                {"key": "scribe", "label": "ElevenLabs Scribe", "short": "Scribe", "cloud": True}]},
+                                {"key": "scribe", "label": "ElevenLabs Scribe", "short": "Scribe", "cloud": "ElevenLabs"}]},
     "transcription": {"title": "Transcript", "help": "the model that writes down what was said",
                       "options": [{"key": "whisper", "label": "Whisper medium", "short": "Whisper"},
-                                  {"key": "scribe", "label": "ElevenLabs Scribe v2 Medical", "short": "Scribe Medical", "cloud": True}]},
+                                  {"key": "scribe", "label": "ElevenLabs Scribe v2 Medical", "short": "Scribe Medical", "cloud": "ElevenLabs"},
+                                  {"key": "sarvam", "label": "Sarvam saaras:v4 (code-mixed)", "short": "Sarvam", "cloud": "Sarvam"},
+                                  {"key": "sarvam-en", "label": "Sarvam saaras:v4 (translated to English)", "short": "Sarvam → English", "cloud": "Sarvam"}]},
     "medical": {"title": "Medical terms", "help": "the model that finds medicines, tests, conditions and symptoms",
                 "options": [{"key": "ner", "label": "d4data biomedical NER", "short": ""},
-                            {"key": "scribe", "label": "ElevenLabs entity detection", "short": "ElevenLabs terms", "cloud": True}]},
+                            {"key": "scribe", "label": "ElevenLabs entity detection", "short": "ElevenLabs terms", "cloud": "ElevenLabs"}]},
 }
+CLOUD_KEYS = {"ElevenLabs": "ELEVENLABS_API_KEY", "Sarvam": "SARVAM_API_KEY"}
 DEFAULT_MODELS = {part: info["options"][0]["key"] for part, info in MODELS.items()}
 # Saved model results a new run of the same file can reuse when it cleans the audio the same way
 REUSABLE = ["audio_clean_16k.wav", "pyannote.rttm", "pyannote_exclusive.rttm", "whisper.json", "elevenlabs_scribe.json"]
@@ -135,18 +141,45 @@ def last_line(path):
     return lines[-1][:300] if lines else ""
 
 
-def run_job(rec_id, only_missing=False):
-    """Run every stage in order (or only the ones not done yet). A stage whose needs failed is skipped."""
+def run_process(command, log, stop):
+    """Run a stage's process, writing to `log`. If `stop` (a threading.Event) is set meanwhile, end the process and
+    everything it started (its process group). Returns the exit code, or None if it was stopped."""
+    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, cwd=ROOT, start_new_session=True)
+    while True:
+        try:
+            return process.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            if stop is not None and stop.is_set():
+                for sig, grace in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
+                    try:
+                        os.killpg(process.pid, sig)
+                        process.wait(timeout=grace)
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+                    except ProcessLookupError:
+                        break
+                return None
+
+
+def run_job(rec_id, only_missing=False, stop=None):
+    """Run every stage in order (or only the ones not done yet). A stage whose needs failed is skipped.
+    `stop` (a threading.Event): when set, the running stage is ended, marked "stopped", and no further stage starts."""
     job = load_job(rec_id)
     models = job_models(job)
     folder = DATA / rec_id
     (folder / "logs").mkdir(parents=True, exist_ok=True)
+    ran = set()                                              # stages run in this pass
     for stage in STAGES:
         key = stage["key"]
-        if only_missing and job["stages"].get(key, {}).get("status") == "done" and (folder / stage["output"]).exists():
-            continue                                         # already done: keep its result
-        status = lambda k: job["stages"].get(k, {}).get("status")
+        if stop is not None and stop.is_set():
+            break
         needs = stage["needs"] + (["clean"] if key == "diarization" and models["clean"] != "off" else [])
+        uses = set(needs) | (set(FEATURE_STAGES) if key == "decision" else set())
+        if (only_missing and job["stages"].get(key, {}).get("status") == "done"
+                and (folder / stage["output"]).exists() and not uses & ran):
+            continue                                         # already done and its inputs unchanged: keep it
+        status = lambda k: job["stages"].get(k, {}).get("status")
         reason = None
         if key == "clean" and models["clean"] == "off":
             reason = "off"
@@ -163,10 +196,17 @@ def run_job(rec_id, only_missing=False):
 
         job["stages"][key] = {"status": "running", "started": now()}
         save_job(job)
+        ran.add(key)
         began, log = time.time(), folder / "logs" / f"{key}.log"
         with open(log, "w") as out:
-            code = subprocess.run([sys.executable, "-u", __file__, key, rec_id], stdout=out,
-                                  stderr=subprocess.STDOUT, cwd=ROOT).returncode
+            code = run_process([sys.executable, "-u", __file__, key, rec_id], out, stop)
+        if code is None:                                     # stopped by the user
+            with open(log, "a") as out:
+                out.write("\nStopped by the user.\n")
+            job["stages"][key] = {"status": "stopped", "started": job["stages"][key]["started"],
+                                  "seconds": round(time.time() - began, 1), "note": "stopped by you"}
+            save_job(job)
+            break
         done = code == 0 and (folder / stage["output"]).exists()
         job["stages"][key] = {"status": "done" if done else ("skipped" if code == 0 else "failed"),
                               "started": job["stages"][key]["started"], "seconds": round(time.time() - began, 1),

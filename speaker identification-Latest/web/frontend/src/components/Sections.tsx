@@ -1,9 +1,9 @@
 // The output of each pipeline stage, shown on the right of the recording page.
 import { Play } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { fileUrl } from "../api";
 import { clock, duration, percent, value } from "../format";
-import type { Results, Roles, Segment, Speaker } from "../types";
+import type { Results, Roles, Segment, Speaker, TranscriptInfo, TranscriptVersion } from "../types";
 import AudioPlayer from "./AudioPlayer";
 import FeatureTable from "./FeatureTable";
 import { SpeakerTag, Stat } from "./ui";
@@ -40,7 +40,15 @@ export function StageOutput({ stageKey, id, results, roles, onPlay }: OutputProp
     case "speech":
       return <FeatureTable rows={results.speech!.features} roles={roles} />;
     case "transcription":
-      return <Transcript data={results.transcript!} roles={roles} canPlay={!!results.diarization?.audio} onPlay={onPlay} />;
+      return (
+        <Transcript
+          data={results.transcript!}
+          info={results.transcript_info}
+          roles={roles}
+          canPlay={!!results.diarization?.audio}
+          onPlay={onPlay}
+        />
+      );
     case "medical":
       return <Medical data={results.medical!} roles={roles} />;
     case "video":
@@ -139,9 +147,43 @@ function Diarization({ data, roles, onPlay }: { data: NonNullable<Results["diari
 
 // ---------------------------------------------------------------- 3. transcript
 
-function Transcript({ data, roles, canPlay, onPlay }: { data: NonNullable<Results["transcript"]>; roles: Roles; canPlay: boolean; onPlay: (t: number) => void }) {
+const LANGUAGES: Record<string, string> = {
+  "te-IN": "Telugu", "hi-IN": "Hindi", "ta-IN": "Tamil", "kn-IN": "Kannada", "ml-IN": "Malayalam", "mr-IN": "Marathi",
+  "bn-IN": "Bengali", "gu-IN": "Gujarati", "pa-IN": "Punjabi", "od-IN": "Odia", "ur-IN": "Urdu", "en-IN": "English",
+};
+
+function Transcript({
+  data,
+  info,
+  roles,
+  canPlay,
+  onPlay,
+}: {
+  data: NonNullable<Results["transcript"]>;
+  info?: TranscriptInfo;
+  roles: Roles;
+  canPlay: boolean;
+  onPlay: (t: number) => void;
+}) {
+  const both = (info?.versions.length ?? 0) > 1;
+  const [version, setVersion] = useState<TranscriptVersion>(info?.primary ?? "original");
+  const language = info?.language ? LANGUAGES[info.language] ?? info.language : null;
+  const label = (v: TranscriptVersion) => (v === "english" ? "English" : language ? `Original (${language})` : "Original language");
+  const textOf = (turn: (typeof data)[number]) => (both ? turn[version] ?? turn.text : turn.text);
   return (
     <>
+      {both && info && (
+        <div className="version-switch" role="group" aria-label="Transcript language">
+          {(["english", "original"] as TranscriptVersion[]).map((v) => (
+            <button key={v} className={`seg${version === v ? " active" : ""}`} onClick={() => setVersion(v)} aria-pressed={version === v}>
+              {label(v)}
+            </button>
+          ))}
+          <span className="muted small">
+            The medical terms are found in the {info.primary === "english" ? "English" : "original-language"} version.
+          </span>
+        </div>
+      )}
       <p className="muted small">{data.length} turns · click a time to listen from there</p>
       <div className="transcript">
         {data.map((turn) => (
@@ -156,7 +198,7 @@ function Transcript({ data, roles, canPlay, onPlay }: { data: NonNullable<Result
                 <span className="muted small">{clock(turn.start)}</span>
               )}
             </div>
-            <p>{turn.text}</p>
+            <p lang={both && version === "original" && info?.language ? info.language.slice(0, 2) : undefined}>{textOf(turn)}</p>
           </div>
         ))}
       </div>

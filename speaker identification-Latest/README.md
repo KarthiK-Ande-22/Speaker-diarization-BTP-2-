@@ -44,16 +44,17 @@ huggingface-cli login                                         # Step 1 (pyannote
   process every recording listed there.
 * Outputs go to `data/<recording_id>/` and `results/` (not in git; running the steps makes them again).
 
-## Model choices (this computer by default, ElevenLabs optional)
+## Model choices (this computer by default, ElevenLabs or Sarvam optional)
 
 | Part | Default (this computer) | ElevenLabs choice (cloud) | Command line |
 |---|---|---|---|
 | Step 0, clean audio | off | Voice Isolator | `python 00_clean_audio/clean_audio.py file.mp4` |
 | Step 1, who spoke when | pyannote community-1 + voice re-check | Scribe (one speaker per word, at most 2 speakers) | `diarize.py ... --model scribe` |
 | Step 3, transcript | Whisper medium | Scribe v2 Medical, optional key terms | `transcribe.py --model scribe --keyterms "a, b"` |
+| Step 3, transcript | Whisper medium | **Sarvam** saaras:v4, code-mixed or translated to English (Telugu and other Indian languages; needs `SARVAM_API_KEY`) | `transcribe.py --model sarvam` / `--model sarvam-en` |
 | Step 4, medical terms | d4data biomedical NER | Scribe's entity detection: drugs, conditions, injuries, procedures and tests, measurements (no symptoms, body parts or history) | `medical_terms.py --model scribe` |
 
-The ElevenLabs choices send the audio to ElevenLabs and need `ELEVENLABS_API_KEY`. All Scribe choices share one
+The ElevenLabs choices send the audio to ElevenLabs and need `ELEVENLABS_API_KEY`; the Sarvam transcript sends it to Sarvam, one request per turn (at most 28 s each), and needs `SARVAM_API_KEY`. With Sarvam both versions (English and the original language) are saved, and the website's transcript page can switch between them; the chosen one is used for the medical terms. All Scribe choices share one
 request per recording (model `scribe_v2_medical`, saved as `elevenlabs_scribe.json`; code in
 `01_diarization/elevenlabs_api.py`). Whichever model finds the speakers, Speaker A is whoever talks first, and
 the words and medical terms are always given to the speakers found in Step 1. Scribe never marks two people

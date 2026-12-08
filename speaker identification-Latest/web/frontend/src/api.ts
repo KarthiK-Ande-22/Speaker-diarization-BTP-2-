@@ -18,6 +18,10 @@ export const getRecording = (id: string) => fetch(`/api/recordings/${id}`).then(
 export const runRemaining = (id: string) =>
   fetch(`/api/recordings/${id}/run`, { method: "POST" }).then((r) => json<{ started: boolean }>(r));
 
+/** Stop the analysis of a recording: the running stage is ended and no further stage starts. */
+export const stopRun = (id: string) =>
+  fetch(`/api/recordings/${id}/stop`, { method: "POST" }).then((r) => json<{ stopping: boolean }>(r));
+
 export const getModelChoices = () => fetch("/api/models").then((r) => json<ModelChoicesInfo>(r));
 
 /** Analyse the same file again with other models; returns the new recording's id. */

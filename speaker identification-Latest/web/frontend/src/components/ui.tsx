@@ -1,4 +1,4 @@
-import { Check, Clock, LoaderCircle, Minus, TriangleAlert } from "lucide-react";
+import { Check, CircleStop, Clock, LoaderCircle, Minus, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { duration } from "../format";
 import type { Roles, Speaker, StageStatus } from "../types";
@@ -36,6 +36,7 @@ const STATUS_TEXT: Record<StageStatus | "partial", string> = {
   done: "done",
   failed: "failed",
   skipped: "skipped",
+  stopped: "stopped",
   partial: "not finished",
 };
 
@@ -44,13 +45,14 @@ export function StatusBadge({ status }: { status: StageStatus | "partial" }) {
   return <span className={`status status-${status}`}>{STATUS_TEXT[status]}</span>;
 }
 
-/** Small icon for a stage's status: tick, spinner, warning, dash or clock. */
+/** Small icon for a stage's status: tick, spinner, warning, dash, stop sign or clock. */
 export function StatusIcon({ status, size = 15 }: { status: StageStatus; size?: number }) {
   const props = { size, strokeWidth: 2.2, className: `status-icon icon-${status}` };
   if (status === "done") return <Check {...props} />;
   if (status === "running") return <LoaderCircle {...props} />;
   if (status === "failed") return <TriangleAlert {...props} />;
   if (status === "skipped") return <Minus {...props} />;
+  if (status === "stopped") return <CircleStop {...props} />;
   return <Clock {...props} />;
 }
 

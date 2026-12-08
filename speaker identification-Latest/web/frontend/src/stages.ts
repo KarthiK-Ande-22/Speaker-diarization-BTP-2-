@@ -27,9 +27,9 @@ export const STAGE_INFO: Record<string, { icon: LucideIcon; description: string;
   transcription: {
     icon: FileText,
     description:
-      "Whisper medium writes down what was said, or ElevenLabs Scribe v2 Medical, which is tuned for clinical audio and can be given key terms such as medicine names. Every word is given to the speaker who is talking at that moment.",
+      "Whisper medium writes down what was said. Online alternatives: ElevenLabs Scribe v2 Medical, tuned for clinical audio, or Sarvam saaras:v4 for Indian languages such as Telugu, either code-mixed or translated to English. Every word is given to the speaker who is talking at that moment.",
     outputs: "the transcript, turn by turn",
-    tools: ["Whisper medium", "ElevenLabs Scribe v2 Medical"],
+    tools: ["Whisper medium", "ElevenLabs Scribe v2 Medical", "Sarvam saaras:v4"],
   },
   medical: {
     icon: Stethoscope,

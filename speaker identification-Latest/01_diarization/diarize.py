@@ -68,6 +68,15 @@ def recording_id(path):
     return re.sub(r"[^A-Za-z0-9]+", "_", Path(path).stem).strip("_").lower()[:60] or "recording"
 
 
+def env_key(name):
+    """An API key from the environment or the .env file of this folder ("" if it is missing)."""
+    if not os.environ.get(name) and (ROOT / ".env").exists():
+        for line in (ROOT / ".env").read_text().splitlines():
+            if line.strip().startswith(name + "="):
+                os.environ[name] = line.split("=", 1)[1].strip().strip("'\"")
+    return os.environ.get(name, "")
+
+
 def media_path(media):
     """Absolute path of the media file (relative paths are relative to this folder)."""
     media = Path(media).expanduser()

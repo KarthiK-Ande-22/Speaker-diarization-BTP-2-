@@ -1,6 +1,6 @@
-import { Cloud } from "lucide-react";
+import { CircleStop, Cloud } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { fileUrl, getModelChoices, getRecording, rerunWith, runRemaining } from "../api";
+import { fileUrl, getModelChoices, getRecording, rerunWith, runRemaining, stopRun } from "../api";
 import { dateTime, percent } from "../format";
 import type { ModelChoicesInfo, Models, RecordingDetail, Roles, Speaker } from "../types";
 import AudioPlayer from "./AudioPlayer";
@@ -15,6 +15,7 @@ export default function RecordingView({ id, chosen }: { id: string; chosen: stri
   const [error, setError] = useState("");
   const [restart, setRestart] = useState(0);
   const [rerun, setRerun] = useState<{ info: ModelChoicesInfo; models: Models; keyterms: string } | null>(null);
+  const [stopAsked, setStopAsked] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
   const choose = (stage: string | null) => (window.location.hash = `#/recording/${id}${stage ? `/${stage}` : ""}`);
 
@@ -37,6 +38,9 @@ export default function RecordingView({ id, chosen }: { id: string; chosen: stri
     };
   }, [id, restart]);
   useEffect(() => setRerun(null), [id]);
+  useEffect(() => {
+    if (data && !data.job.running) setStopAsked(false);
+  }, [data]);
 
   if (!data) return <p className={error ? "error page-message" : "muted page-message"}>{error || "Loading…"}</p>;
 
@@ -51,7 +55,12 @@ export default function RecordingView({ id, chosen }: { id: string; chosen: stri
   const known = chosen && job.stages.some((s) => s.key === chosen) ? chosen : null;
   const selectedKey = known ?? running?.key ?? lastDone?.key ?? job.stages[0].key;
   const number = job.stages.findIndex((s) => s.key === selectedKey) + 1;
-  const canRun = !job.running && job.stages.some((s) => s.status === "waiting" || s.status === "failed");
+  const canRun = !job.running && job.stages.some((s) => s.status === "waiting" || s.status === "failed" || s.status === "stopped");
+  const stopping = job.stopping || stopAsked;
+  const stopNow = () =>
+    stopRun(id)
+      .then(() => setStopAsked(true))
+      .catch((err: Error) => setError(err.message));
 
   const play = (seconds: number) => {
     if (!audio.current) return;
@@ -105,6 +114,12 @@ export default function RecordingView({ id, chosen }: { id: string; chosen: stri
         {results.diarization?.audio && <AudioPlayer src={fileUrl(id, "audio")} audio={audio} />}
 
         <StageNav stages={job.stages} selected={selectedKey} onSelect={choose} />
+
+        {job.running && (
+          <button className="button button-stop button-block" disabled={stopping} onClick={stopNow}>
+            <CircleStop size={16} /> {stopping ? "Stopping…" : "Stop analysis"}
+          </button>
+        )}
 
         {canRun && (
           <button

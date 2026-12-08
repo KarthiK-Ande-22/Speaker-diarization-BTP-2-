@@ -12,6 +12,7 @@ import csv
 import json
 import os
 import re
+import signal
 import sys
 import threading
 from datetime import datetime
@@ -21,7 +22,7 @@ from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pipeline  # noqa: E402
-from elevenlabs_api import api_key  # noqa: E402  (pipeline.py put the step folders on the path)
+from diarize import env_key  # noqa: E402  (pipeline.py put the step folders on the path)
 from llm_decision import DESCRIPTIONS  # noqa: E402
 
 ROOT, DATA = pipeline.ROOT, pipeline.DATA
@@ -33,7 +34,7 @@ EXTRA_MEANINGS = {"face_link_confidence": "how sure the software is that the fac
 app = Flask(__name__, static_folder=None)
 app.json.sort_keys = False                               # keep the order of the stages and model choices
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 ** 3        # 2 GB uploads
-running = {"id": None}
+running = {"id": None, "stop": None, "thread": None}   # the recording being analysed, the Event that stops it, its thread
 lock = threading.Lock()
 
 
@@ -73,11 +74,12 @@ def read_settings(models, keyterms_text):
         option = next((o for o in info["options"] if o["key"] == key), None)
         if option is None:
             return None, None, f"Unknown choice for {info['title']}: {key}"
-        if option.get("cloud") and not api_key():
-            return None, None, "ElevenLabs is not set up: add ELEVENLABS_API_KEY to the .env file and restart the server."
+        if option.get("cloud") and not env_key(pipeline.CLOUD_KEYS[option["cloud"]]):
+            return None, None, (f"{option['cloud']} is not set up: add {pipeline.CLOUD_KEYS[option['cloud']]} to the .env file "
+                                "and restart the server.")
         chosen[part] = key
     terms = []
-    if "scribe" in chosen.values():                       # key terms only matter for Scribe
+    if "scribe" in chosen.values() or chosen["transcription"].startswith("sarvam"):   # key terms only matter for these
         terms = list(dict.fromkeys(t.strip() for t in re.split(r"[,;\n]", keyterms_text or "") if t.strip()))
         bad = next((t for t in terms if len(t) > 50 or len(t.split()) > 5 or re.search(r"[<>{}\[\]\\]", t)), None)
         if bad:
@@ -115,7 +117,8 @@ def job_view(rec_id):
         stages.append({"key": stage["key"], "title": stage["title"], **state})
     return {key: job.get(key) for key in ("id", "name", "created", "start", "end", "language", "has_video")} | {
         "models": pipeline.job_models(job), "keyterms": job.get("keyterms") or [], "models_used": models_used(job),
-        "stages": stages, "running": running["id"] == rec_id}
+        "stages": stages, "running": running["id"] == rec_id,
+        "stopping": running["id"] == rec_id and bool(running["stop"] and running["stop"].is_set())}
 
 
 def results(rec_id):
@@ -136,8 +139,12 @@ def results(rec_id):
         out["speech"] = {"features": features(folder, "speaker_features.csv", "speech")}
     transcript = read_csv(folder / "transcript.csv")
     if transcript:
+        versions = {k: k.removeprefix("text_") for k in transcript[0] if k.startswith("text_")}   # e.g. english, original
         out["transcript"] = [{"turn": int(t["turn"]), "speaker": t["speaker"], "start": float(t["start"]), "end": float(t["end"]),
-                              "text": t["text"]} for t in transcript if t["text"]]
+                              "text": t["text"], **{name: t[column] for column, name in versions.items()}}
+                             for t in transcript if t["text"] or any(t[c] for c in versions)]
+        if (folder / "transcript_info.json").exists():
+            out["transcript_info"] = json.loads((folder / "transcript_info.json").read_text())
     if (folder / "medical_features.csv").exists():
         out["medical"] = {"features": features(folder, "medical_features.csv", "medical terms"),
                           "terms": [{"speaker": t["speaker"], "term": t["term"], "type": t["type"], "side": t["side"],
@@ -156,14 +163,15 @@ def start(rec_id, only_missing):
     """Run the pipeline in the background; one recording at a time (the laptop has no GPU)."""
     def work():
         try:
-            pipeline.run_job(rec_id, only_missing)
+            pipeline.run_job(rec_id, only_missing, running["stop"])
         finally:
             running["id"] = None
     with lock:
         if running["id"]:
             return False
-        running["id"] = rec_id
-    threading.Thread(target=work, daemon=True).start()
+        running["id"], running["stop"] = rec_id, threading.Event()
+    running["thread"] = threading.Thread(target=work, daemon=True)
+    running["thread"].start()
     return True
 
 
@@ -183,13 +191,15 @@ def status():
     job = job_view(rec_id)
     number, stage = next(((i + 1, s) for i, s in enumerate(job["stages"]) if s["status"] == "running"), (None, None))
     return jsonify(running={"id": rec_id, "name": job["name"], "stage": stage and stage["key"], "title": stage and stage["title"],
-                            "started": stage and stage.get("started"), "number": number, "total": len(job["stages"])})
+                            "started": stage and stage.get("started"), "number": number, "total": len(job["stages"]),
+                            "stopping": bool(running["stop"] and running["stop"].is_set())})
 
 
 @app.get("/api/models")
 def model_choices():
-    """The model choices for each stage (the first is the default) and whether ElevenLabs is set up."""
-    return jsonify(models=pipeline.MODELS, defaults=pipeline.DEFAULT_MODELS, elevenlabs=bool(api_key()))
+    """The model choices for each stage (the first is the default) and which cloud services are set up."""
+    return jsonify(models=pipeline.MODELS, defaults=pipeline.DEFAULT_MODELS,
+                   available={name: bool(env_key(key)) for name, key in pipeline.CLOUD_KEYS.items()})
 
 
 @app.get("/api/recordings")
@@ -294,6 +304,16 @@ def rerun(rec_id):
     return jsonify(id=new_id)
 
 
+@app.post("/api/recordings/<rec_id>/stop")
+def stop(rec_id):
+    """Stop the analysis of this recording: the running stage is ended and no further stage starts."""
+    valid(rec_id)
+    if running["id"] != rec_id or running["stop"] is None:
+        return jsonify(error="This recording is not being analysed."), 409
+    running["stop"].set()
+    return jsonify(stopping=True)
+
+
 @app.get("/api/recordings/<rec_id>/log/<stage>")
 def log(rec_id, stage):
     valid(rec_id)
@@ -327,6 +347,19 @@ def website(path):
     return page
 
 
+def shut_down(signum, frame):
+    """When the server is stopped (Ctrl+C or kill), stop the running stage first, so it is marked "stopped" and no
+    stage process is left running on its own."""
+    if running["id"] and running["stop"] is not None:
+        print(f"Stopping the analysis of {running['id']} before shutting down ...", flush=True)
+        running["stop"].set()
+        if running["thread"] is not None:
+            running["thread"].join(timeout=20)
+    sys.exit(0)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, shut_down)
+    signal.signal(signal.SIGINT, shut_down)
     print("Open http://127.0.0.1:5000 in your browser")
     app.run(host="127.0.0.1", port=5000, threaded=True)

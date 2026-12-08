@@ -14,8 +14,9 @@ interface Props {
 export default function ModelChoices({ info, models, keyterms, onModels, onKeyterms, compact }: Props) {
   const parts = Object.keys(info.models) as ModelPart[];
   const option = (part: ModelPart) => info.models[part].options.find((o) => o.key === models[part]);
-  const cloud = parts.filter((part) => option(part)?.cloud);
-  const usesScribe = Object.values(models).includes("scribe");
+  const providers = [...new Set(parts.map((part) => option(part)?.cloud).filter((c): c is string => !!c))];
+  const usesKeyterms = Object.values(models).includes("scribe") || models.transcription.startsWith("sarvam");
+  const keyName = (cloud: string) => `${cloud.toUpperCase()}_API_KEY`;
 
   return (
     <div className="models">
@@ -29,9 +30,9 @@ export default function ModelChoices({ info, models, keyterms, onModels, onKeyte
             {info.models[part].title}
             <select value={models[part]} onChange={(e) => onModels({ ...models, [part]: e.target.value })}>
               {info.models[part].options.map((o) => (
-                <option key={o.key} value={o.key} disabled={o.cloud && !info.elevenlabs}>
+                <option key={o.key} value={o.key} disabled={!!o.cloud && !info.available[o.cloud]}>
                   {o.label}
-                  {o.cloud ? (info.elevenlabs ? " · cloud" : " · needs ELEVENLABS_API_KEY") : ""}
+                  {o.cloud ? (info.available[o.cloud] ? " · cloud" : ` · needs ${keyName(o.cloud)}`) : ""}
                 </option>
               ))}
             </select>
@@ -39,25 +40,32 @@ export default function ModelChoices({ info, models, keyterms, onModels, onKeyte
           </label>
         ))}
       </div>
-      {usesScribe && (
+      {usesKeyterms && (
         <div className="options models-grid compact">
           <label>
-            Key terms for ElevenLabs Scribe (optional)
+            Key terms for the online speech-to-text (optional)
             <input
               type="text"
               placeholder="e.g. metformin, salbutamol"
               value={keyterms}
               onChange={(e) => onKeyterms(e.target.value)}
             />
-            <span className="option-help">comma-separated words it should spell correctly (adds 20 % to Scribe's price)</span>
+            <span className="option-help">
+              comma-separated words it should spell correctly (ElevenLabs adds 20 % to its price; Sarvam uses the first 50)
+            </span>
           </label>
         </div>
       )}
-      {cloud.length > 0 && (
-        <p className="cloud-note">
-          <Cloud size={14} /> The audio is sent to ElevenLabs for: {cloud.map((p) => info.models[p].title.toLowerCase()).join(", ")}.
+      {providers.map((provider) => (
+        <p key={provider} className="cloud-note">
+          <Cloud size={14} /> The audio is sent to {provider} for:{" "}
+          {parts
+            .filter((p) => option(p)?.cloud === provider)
+            .map((p) => info.models[p].title.toLowerCase())
+            .join(", ")}
+          .
         </p>
-      )}
+      ))}
     </div>
   );
 }

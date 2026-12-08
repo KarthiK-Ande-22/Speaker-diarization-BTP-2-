@@ -129,7 +129,7 @@ export default function UploadCard({ onStarted }: { onStarted: (id: string) => v
         </button>
         <p className="upload-note">
           {cloud
-            ? "Runs on this computer except the ElevenLabs models chosen above. The last stage sends the extracted features to Sarvam."
+            ? "Runs on this computer except the online models chosen above. The last stage sends the extracted features to Sarvam."
             : "Runs on this computer. Only the last stage sends the extracted features (never the recording) to Sarvam."}
         </p>
       </form>

@@ -1,6 +1,6 @@
-import { ArrowRight, CircleCheck, LoaderCircle, WifiOff } from "lucide-react";
+import { ArrowRight, CircleCheck, CircleStop, LoaderCircle, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getStatus } from "../api";
+import { getStatus, stopRun } from "../api";
 import type { RunningStatus } from "../types";
 import { Elapsed } from "./ui";
 
@@ -64,6 +64,14 @@ export default function BottomBar({ currentId }: { currentId: string | null }) {
           </span>
         )}
       </a>
+      <button
+        className="bottombar-stop"
+        disabled={!!running.stopping}
+        onClick={() => stopRun(running.id).then(() => setRunning({ ...running, stopping: true }), () => undefined)}
+        title="End the running stage; no further stage starts"
+      >
+        <CircleStop size={14} /> {running.stopping ? "Stopping…" : "Stop"}
+      </button>
     </footer>
   );
 }
