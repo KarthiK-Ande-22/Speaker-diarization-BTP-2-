@@ -27,7 +27,7 @@ Whisper medium (openai-whisper, ~/.cache/whisper/medium.pt) runs once on the who
 times. Each word is given to the speaker who is talking at the middle of the word (Step 1's
 one-speaker-at-a-time output), and then to that speaker's turn.
 
-Run (from the "speaker identification-Latest" folder):
+Run (from the "speaker identification" folder):
     python 03_transcription/transcribe.py                  # every recording in recordings.csv
     python 03_transcription/transcribe.py --model scribe --keyterms "metformin, salbutamol"
     python 03_transcription/transcribe.py --model sarvam-en

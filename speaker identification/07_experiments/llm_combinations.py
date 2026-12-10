@@ -15,7 +15,7 @@ Output in results/llm_sarvam/:
     calls_<recording>.jsonl   every question and answer (reused: questions already answered are not asked again)
     summary.csv, summary.md   one row per recording and combination
 
-Run (from the "speaker identification-Latest" folder):
+Run (from the "speaker identification" folder):
     python 07_experiments/llm_combinations.py           # --redo asks every question again
 """
 

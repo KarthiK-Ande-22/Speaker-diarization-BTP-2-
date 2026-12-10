@@ -14,7 +14,7 @@ Output: data/<id>/medical_terms.csv          every medical term found: turn, spe
                                              type, side, said in a question?, model confidence
         data/<id>/medical_features.csv       the 4 features M1-M4: value for A, value for B, A - B
 
-Run (from the "speaker identification-Latest" folder):
+Run (from the "speaker identification" folder):
     python 04_medical_terms/medical_terms.py                  # every recording in recordings.csv
     python 04_medical_terms/medical_terms.py --model scribe
 """

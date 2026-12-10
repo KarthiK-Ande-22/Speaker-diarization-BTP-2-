@@ -16,7 +16,7 @@ Output: data/<id>/video_faces.csv      every face found (10 frames per second): 
 4. Looks   : CLIP (zero-shot) on a picture of each person (face and body below it), once per second.
 All models are local: YuNet and SFace in 05_video/models/, CLIP in the Hugging Face cache.
 
-Run (from the "speaker identification-Latest" folder):
+Run (from the "speaker identification" folder):
     python 05_video/video_features.py        # every recording in recordings.csv
 """
 

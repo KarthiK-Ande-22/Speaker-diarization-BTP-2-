@@ -12,7 +12,7 @@ later steps would not match the original audio) and is not used if it is not.
 
 The audio is sent to ElevenLabs (needs ELEVENLABS_API_KEY in .env).
 
-Run (from the "speaker identification-Latest" folder):
+Run (from the "speaker identification" folder):
     python 00_clean_audio/clean_audio.py "path/to/video.mp4" --start 11.2 --end 315 --id my_name
 """
 

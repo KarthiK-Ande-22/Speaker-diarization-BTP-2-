@@ -27,7 +27,7 @@ especially with similar voices. Every segment is cut at its pauses; each piece o
 voice fingerprint (pyannote's own embedding model) and is moved to the other speaker if it is closer
 to that speaker's average voice than to its own speaker's (two rounds).
 
-Run (from the "speaker identification-Latest" folder):
+Run (from the "speaker identification" folder):
     python 01_diarization/diarize.py "path/to/video.mp4" --start 11.2 --end 315
     python 01_diarization/diarize.py "path/to/video.mp4" --model scribe --language en
     python 01_diarization/diarize.py --all        # every recording listed in recordings.csv

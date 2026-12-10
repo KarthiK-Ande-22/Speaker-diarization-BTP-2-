@@ -7,7 +7,7 @@
                                         Step 1 (who spoke when), Step 3 (transcript) and Step 4 (medical terms).
     isolate(wav, out)                   Voice Isolator: the same audio with background noise removed (Step 0).
 
-Needs ELEVENLABS_API_KEY in the .env file of the "speaker identification-Latest" folder. The audio is sent to
+Needs ELEVENLABS_API_KEY in the .env file of the "speaker identification" folder. The audio is sent to
 ElevenLabs. API: https://elevenlabs.io/docs/api-reference/speech-to-text/convert and .../audio-isolation/convert
 """
 

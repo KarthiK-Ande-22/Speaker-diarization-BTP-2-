@@ -1,6 +1,6 @@
 """Website backend: upload a recording, run the pipeline, and serve every stage's results.
 
-Run (from the "speaker identification-Latest" folder, after building the website once, see web/README.md):
+Run (from the "speaker identification" folder, after building the website once, see web/README.md):
     python web/server/app.py          # then open http://127.0.0.1:5000
 
 By default everything runs on this computer, except the last stage, which sends the extracted features

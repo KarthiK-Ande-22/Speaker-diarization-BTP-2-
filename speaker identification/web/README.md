@@ -50,30 +50,34 @@ build shows up on the next reload.
 
 ## Run it
 
-From the `speaker identification-Latest` folder:
+From the `speaker identification` folder, after the setup in its README:
 
 ```bash
 source .venv/bin/activate
-pip install flask                      # once
 cd web/frontend && npm install && npm run build && cd ../..   # once, and after changing the website
 python web/server/app.py               # then open http://127.0.0.1:5000
 ```
 
-* Uploaded files go to `uploads/<id>/`. Each recording's outputs go to `data/<id>/`, the same place the
+* **Files:** uploaded files go to `uploads/<id>/`. Each recording's outputs go to `data/<id>/`, the same place the
   command-line scripts use, so recordings made either way appear in the list.
-* Uploading the same file with the same settings again reuses the saved results.
-* Models: by default every stage runs on this computer (Clean audio is off). On the upload form, or later with "Run
-  again with other models" on a recording's page, the user can choose ElevenLabs models for Clean audio (Voice
-  Isolator), Who spoke when (Scribe), Transcript (Scribe v2 Medical, with optional key terms) and Medical terms
-  (Scribe's entity detection).
-  These send the audio to ElevenLabs and need `ELEVENLABS_API_KEY` in `.env`; without it they are greyed out. Each
-  set of choices is its own recording, so the same file analysed with different models appears side by side in the
-  list. "Run again" copies what the slow models already made (audio, pyannote, Whisper, Scribe) when it still applies.
-* One recording is analysed at a time. The slow stages (finding the speakers, the transcript) each
-  take a little longer than the recording itself on this laptop's CPU.
-* The last stage needs `SARVAM_API_KEY` in `.env`. It sends the extracted features (numbers and the
-  list of medical terms, not the recording) to Sarvam. It asks about each feature group alone and all
-  groups together, in both speaker orders, 3 times each.
+* **Reuse:** uploading the same file with the same settings again reuses the saved results.
+* **Models:** by default every stage runs on this computer, and Clean audio is off. On the upload form, or later
+  with "Run again with other models" on a recording's page, you can choose online models:
+  * ElevenLabs for Clean audio (Voice Isolator), Who spoke when (Scribe), Transcript (Scribe v2 Medical, with
+    optional key terms) and Medical terms (Scribe's entity detection).
+  * Sarvam saaras:v4 for the Transcript, code-mixed or translated to English. It is meant for Telugu and other
+    Indian languages, and the transcript page can then switch between English and the original language.
+
+  These send the audio to ElevenLabs or Sarvam. They need `ELEVENLABS_API_KEY` or `SARVAM_API_KEY` in `.env`, and
+  without the key they are greyed out.
+* **Runs with other models:** each set of choices is its own recording, so the same file analysed with different
+  models appears side by side in the list. "Run again" copies what the slow models already made (audio, pyannote,
+  Whisper, Scribe) when it still applies.
+* **One at a time:** one recording is analysed at a time, and a running analysis can be stopped. On a laptop CPU,
+  pyannote takes about 1.5 minutes and Whisper medium 2–3 minutes per minute of audio.
+* **Decision:** the last stage needs `SARVAM_API_KEY` in `.env`. It sends only the extracted features (numbers and
+  the list of medical terms, not the recording) to Sarvam. It asks once, at temperature 0, for every combination of
+  the feature groups: each alone, each pair, and all three. The answer with all groups is the final decision.
 
 While changing the website: run `python web/server/app.py` and, in a second terminal,
 `cd web/frontend && npm run dev` (it opens on http://localhost:5173 and sends API calls to Flask).
