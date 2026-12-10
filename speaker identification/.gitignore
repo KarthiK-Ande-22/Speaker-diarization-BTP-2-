@@ -2,18 +2,14 @@
 .venv/
 __pycache__/
 
-# Made by running the pipeline: not code, never committed
+# Made by running the pipeline on the recordings: holds real patient transcripts,
+# face snapshots and audio, so it is never committed
 data/
-results/
 uploads/
 
 # Website build and packages (npm install / npm run build make them again)
 web/frontend/node_modules/
 web/frontend/dist/
-
-# Docs are kept on this computer only, except the main README
-*.md
-!/README.md
 
 # Server log
 *.log

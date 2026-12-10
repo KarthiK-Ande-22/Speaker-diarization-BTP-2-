@@ -1,0 +1,50 @@
+% ==================================================================
+\section{Installation and running}
+\begin{itemize}
+  \item \textbf{Requirements.} Python 3 with the project's packages (CPU-only PyTorch and pyannote.audio 4.0.3), ffmpeg
+        for reading audio and video, a Hugging Face account that has accepted pyannote's conditions, and Node.js to build
+        the website once. A laptop CPU is enough; Whisper needs about 4.5\,GB of memory.
+  \item \textbf{Keys.} A Sarvam API key for the decision (Step~6) and the Sarvam transcript; an ElevenLabs key only for
+        the ElevenLabs choices. The keys stay on the computer and are never put in git.
+  \item \textbf{First run.} The Hugging Face models of Steps 4 and 5 are downloaded once and then used offline; Whisper
+        downloads its model by itself.
+  \item \textbf{Running.} The website is started with one command and opened at \url{http://127.0.0.1:5000}. Each step
+        can also be run on its own from the command line, which is how the Step~7 experiments are run.
+\end{itemize}
+
+% ==================================================================
+\section{Models and tools}
+\begin{longtable}{@{}p{0.30\linewidth}p{0.17\linewidth}p{0.47\linewidth}@{}}
+\caption{Every model, library and service used, with links.}\\
+\toprule
+\textbf{Model or tool} & \textbf{Used in} & \textbf{Link (open source unless marked online)} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Model or tool} & \textbf{Used in} & \textbf{Link} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+pyannote speaker-diarization-community-1 & Step 1 & \url{https://huggingface.co/pyannote/speaker-diarization-community-1} \\
+pyannote.audio 4.0.3 & Step 1 & \url{https://github.com/pyannote/pyannote-audio} \\
+WeSpeaker ResNet-34 embeddings (inside the pipeline) & Step 1 re-check & \url{https://github.com/wenet-e2e/wespeaker} \\
+Praat / Parselmouth & Step 2 & \url{https://www.praat.org}, \url{https://github.com/YannickJadoul/Parselmouth} \\
+Whisper medium & Step 3 & \url{https://github.com/openai/whisper} \\
+d4data/biomedical-ner-all & Step 4 & \url{https://huggingface.co/d4data/biomedical-ner-all} \\
+NLTK (averaged perceptron tagger) & Step 4 & \url{https://www.nltk.org} \\
+YuNet, SFace (OpenCV Zoo, ONNX) & Step 5 & \url{https://github.com/opencv/opencv_zoo} \\
+OpenCV & Step 5 & \url{https://opencv.org} \\
+scikit-learn (k-means) & Step 5 & \url{https://scikit-learn.org} \\
+CLIP ViT-B/32 & Step 5 & \url{https://huggingface.co/openai/clip-vit-base-patch32} \\
+Hugging Face Transformers & Steps 4, 5 & \url{https://github.com/huggingface/transformers} \\
+PyTorch (CPU) & Steps 1, 3, 4, 5 & \url{https://pytorch.org} \\
+ffmpeg & Steps 0, 1 & \url{https://ffmpeg.org} \\
+Sarvam sarvam-105b-conversations (online) & Step 6 & \url{https://docs.sarvam.ai} \\
+Sarvam saaras:v4 speech-to-text (online) & Step 3 & \url{https://docs.sarvam.ai} \\
+ElevenLabs Scribe v2 Medical, entity detection (online) & Steps 1, 3, 4 & \url{https://elevenlabs.io/docs/api-reference/speech-to-text/convert} \\
+ElevenLabs Voice Isolator (online) & Step 0 & \url{https://elevenlabs.io/docs/api-reference/audio-isolation/convert} \\
+Flask & website & \url{https://flask.palletsprojects.com} \\
+React, TypeScript, Vite & website & \url{https://react.dev}, \url{https://www.typescriptlang.org}, \url{https://vite.dev} \\
+lucide-react icons, IBM Plex fonts & website & \url{https://lucide.dev}, \url{https://github.com/IBM/plex} \\
+\end{longtable}

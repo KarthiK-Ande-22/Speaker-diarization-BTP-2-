@@ -1,0 +1,118 @@
+% ==================================================================
+\section{System architecture and design}
+\label{sec:architecture}
+
+\subsection{The pipeline}
+Figure~\ref{fig:pipeline} shows the data flow. The recording's audio (optionally cleaned) goes to speaker diarization.
+Its turns of A and B tell every later step who is talking at each moment. Three branches then extract features: speech
+features from the original audio, the transcript followed by medical terms, and video features from the frames. Each
+branch becomes a \emph{feature card}: a short text with the measured values for the two speakers. Only the cards leave
+the computer, to the Sarvam LLM, which gives the decision.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.74\linewidth]{figures/pipeline_diagram.png}
+  \caption{The pipeline. Grey zone: runs on the computer. Violet zone: online LLM, which receives only the feature
+  cards. Violet dashed boxes: optional online models.}
+  \label{fig:pipeline}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l L L@{}}
+\toprule
+\textbf{Step} & \textbf{Default (on the computer)} & \textbf{Optional online choice} \\
+\midrule
+0 Clean audio & off & ElevenLabs Voice Isolator \\
+1 Who spoke when & pyannote community-1 + voice re-check & ElevenLabs Scribe \\
+2 Speech features & Praat (parselmouth) & -- \\
+3 Transcript & Whisper medium & ElevenLabs Scribe v2 Medical; Sarvam saaras:v4 (code-mixed or translated to English) \\
+4 Medical terms & d4data/biomedical-ner-all + NLTK & ElevenLabs entity detection \\
+5 Video features & YuNet, SFace, k-means, CLIP & -- \\
+6 Role decision & Sarvam 105B conversations LLM (online) & -- \\
+7 Experiments & research script over all combinations & -- \\
+\bottomrule
+\end{tabularx}
+\caption{The steps and their models.}
+\label{tab:steps}
+\end{table}
+
+\subsection{Design rules}
+\begin{itemize}
+  \item \textbf{Extraction first, decision later.} Each feature group is extracted separately and saved to files, so it
+        can be checked on its own and combined in any way afterwards.
+  \item \textbf{Local by default.} Steps 0--5 run on the computer, so the recording never leaves it. Only feature values
+        and the list of medical terms are sent to the LLM. Online models are opt-in, per recording, and the website
+        says which service receives the audio.
+  \item \textbf{One step at a time.} Each step uses the saved results of earlier steps and saves its own. Steps can be
+        re-run alone; slow results (diarization, transcript, online answers) are reused.
+  \item \textbf{No tuning on the test video.} Rules, thresholds, image descriptions and prompts were written before
+        running and were not changed to fit the result; only real bugs were fixed.
+  \item \textbf{No hints to the LLM.} It never sees which direction we expect a feature to point, or our own votes.
+  \item \textbf{Same speakers everywhere.} Whatever model finds the speakers, Speaker A is whoever talks first, and all
+        later steps (words, medical terms, faces) use Step~1's speakers. This lets any combination of models work.
+\end{itemize}
+
+\subsection{Software architecture}
+Figure~\ref{fig:architecture} shows how the parts of the software talk to each other when the pipeline runs from the
+website. The same step scripts can also be run directly from the command line.
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=7mm and 8mm]
+  \node[blk, minimum width=34mm] (browser) {\textbf{Browser}\\React + TypeScript page};
+  \node[blk, right=26mm of browser, minimum width=40mm] (flask) {\textbf{Web server (Flask)}\\answers the page,\\starts and stops runs};
+  \node[blk, below=10mm of flask, minimum width=40mm] (thread) {\textbf{Job runner}\\one recording at a time,\\stages in order};
+  \node[blk, below=10mm of thread, minimum width=40mm] (proc) {\textbf{Stage process}\\one separate process\\per stage};
+  \node[blk, below=10mm of proc, minimum width=40mm] (steps) {\textbf{Pipeline steps}\\Steps 0--6};
+  \node[store, left=26mm of steps, minimum width=34mm] (data) {\textbf{Saved results}\\each step's results,\\stage states and logs,\\uploaded recordings};
+  \node[store, below=10mm of steps, minimum width=40mm] (models) {\textbf{Local models}\\pyannote, Whisper, NER,\\CLIP, YuNet, SFace};
+  \node[ext, right=14mm of steps, minimum width=30mm] (cloud) {\textbf{Online APIs}\\Sarvam (LLM, STT)\\ElevenLabs (optional)};
+  \draw[arr, <->] (browser) -- node[lbl, above] {requests} node[lbl, below] {checked every 2 s} (flask);
+  \draw[arr] (flask) -- node[lbl, right] {start / stop} (thread);
+  \draw[arr] (thread) -- node[lbl, right] {starts each stage} (proc);
+  \draw[arr] (proc) -- node[lbl, right] {runs} (steps);
+  \draw[arr, <->] (steps) -- node[lbl, above] {read / write} (data);
+  \draw[arr] (steps) -- node[lbl, right] {load} (models);
+  \draw[darr] (steps) -- node[lbl, above] {HTTPS} (cloud);
+  \draw[arr] (flask.south west) -- node[lbl, sloped, above] {results and logs} (data.north east);
+\end{tikzpicture}}
+\caption{Software architecture. Each stage runs in its own process, so the memory used by a model is given back
+before the next stage starts, and a stage can be stopped at any time.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Recording identity, jobs and reuse}
+\begin{itemize}
+  \item \textbf{Recording identity.} Each upload is identified by a fingerprint of the file and its settings (start
+        and end time, language, chosen models and key terms). Uploading the same file with the same settings again
+        finds the finished analysis instead of redoing it.
+  \item \textbf{Progress.} For every recording the system keeps its settings and each stage's state, start time,
+        duration and a short note, and everything each stage printed (its log), so the website can show the progress at
+        any time.
+  \item \textbf{Stage states.} Figure~\ref{fig:states} shows the states a stage moves through.
+  \item \textbf{Reuse.} ``Run again with other models'' creates a new recording from the same file (without copying
+        it) and reuses what the slow models already produced for it: the extracted audio always, and the pyannote,
+        Whisper and online answers when the audio cleaning setting is the same. Each step then finds its saved result.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[node distance=6mm and 12mm, every node/.style={font=\small}]
+  \node[blk] (wait) {waiting};
+  \node[blk, right=of wait] (run) {running};
+  \node[blk, right=32mm of run, yshift=12mm] (done) {done};
+  \node[blk, right=32mm of run] (failed) {failed};
+  \node[blk, right=32mm of run, yshift=-12mm] (stopped) {stopped};
+  \node[blk, below=10mm of wait] (skipped) {skipped};
+  \draw[arr] (wait) -- node[lbl, above] {its turn} (run);
+  \draw[arr] (run) -- node[lbl, above, sloped] {results saved} (done);
+  \draw[arr] (run) -- node[lbl, above] {error} (failed);
+  \draw[arr] (run) -- node[lbl, below, sloped] {Stop button} (stopped);
+  \draw[arr] (wait) -- node[lbl, left, align=center] {off, no picture,\\or a needed stage\\did not finish} (skipped);
+\end{tikzpicture}
+\caption{Stage states. ``Run the remaining stages'' runs every stage that is not done (waiting, failed, stopped or
+skipped) and keeps the results of finished stages.}
+\label{fig:states}
+\end{figure}

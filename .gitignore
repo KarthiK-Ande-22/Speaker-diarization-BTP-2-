@@ -4,9 +4,23 @@
 __pycache__/
 *.pyc
 
-# Recordings and audio are not committed (other people's videos; possible patient audio)
+# Videos and audio are not committed (other people's videos; real patient audio)
+Videos/
 *.mp4
+*.webm
+*.mkv
+*.mov
+*.avi
 *.mp3
 *.aac
 *.m4a
 *.wav
+*.flac
+*.ogg
+
+# Website packages and build (npm install / npm run build make them again)
+node_modules/
+dist/
+
+# Logs
+*.log

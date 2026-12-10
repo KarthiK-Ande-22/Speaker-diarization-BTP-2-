@@ -1,0 +1,119 @@
+% ==================================================================
+\section{Development history: problems and fixes}
+\label{sec:development}
+
+The project was built step by step: the approach of each step was fixed first, then coded, then checked on the test
+video before the next step started. This section describes the main problems found on the way and how each was fixed.
+
+% ------------------------------------------------------------------
+\subsection{Finding the speakers}
+\begin{enumerate}[leftmargin=*, itemsep=5pt]
+  \item \textbf{Tiny fragments and broken turns.} pyannote left pieces of speech only 0.02--0.1\,s long, and because
+        every short silence ended a turn, one answer of the patient was split into six turns.
+        \emph{Fix:} pieces shorter than 0.2\,s are now dropped, and a turn lasts until the other person talks for at
+        least 0.2\,s (the rule of Heldner and Edlund), so pauses stay inside a turn. A small bug that made joined turns
+        overlap by 17\,ms was fixed at the same time.
+
+  \item \textbf{Response gaps came out near zero.} The time a speaker waits before answering was almost always 0\,s,
+        because pyannote gives the silence between two speakers to one of them, so the turns touch each other.
+        \emph{Fix:} gaps are now measured from the sound itself, from the last loud moment of one speaker to the first
+        loud moment of the next.
+
+  \item \textbf{Short replies hidden inside the other person's turn.} Near the end of MerloLab, short replies of the
+        patient were left inside the doctor's long turn.
+        \emph{Fix:} we added the voice re-check: each piece of speech is compared with the average voice of each
+        speaker and moved to the closer one, in two rounds. On the narrator-free cut it moved 3 pieces, all correctly.
+
+  \item \textbf{A third voice in the test video.} A male narrator speaks at the start and the end of MerloLab. pyannote,
+        asked for two speakers, merged him into Speaker A with the doctor, and ElevenLabs Scribe split the recording
+        into ``narrator'' and ``everyone else''.
+        \emph{Fix:} the problem is documented, and the start and end fields on the upload form let the user cut such
+        parts away. On the cut (11.2--315\,s) both models find the doctor and the patient correctly.
+\end{enumerate}
+
+% ------------------------------------------------------------------
+\subsection{Extracting the features}
+\begin{enumerate}[resume, leftmargin=*, itemsep=5pt]
+  \item \textbf{``I'm'' read as a verb.} The part-of-speech tagger read the lower-case transcript words ``i'm'' and
+        ``i've'' as verbs, which confused the noun check of the medical terms.
+        \emph{Fix:} contractions are split and ``I'' is capitalised before tagging.
+
+  \item \textbf{Ordinary words tagged as medical terms.} The NER model tagged words such as ``successful'' and ``fall''
+        (used as a verb) as medical terms.
+        \emph{Fix:} a term is kept only if one of its words is a noun in its sentence.
+
+  \item \textbf{Mouth movement could not link faces to voices.} When both people were on screen, the mouth-movement
+        votes were at chance level (0.50): at 240p the lips are only a few pixels tall.
+        \emph{Fix:} the face-to-voice link relies mainly on the on-screen votes (0.91), and the link confidence (0.70)
+        is given to the LLM so it knows how far to trust the video features.
+
+  \item \textbf{The hospital gown check pointed the wrong way.} The CLIP check ``patient in a hospital gown or bed''
+        rated the doctor higher than the patient, because CLIP read the white coat as a gown.
+        \emph{Fix:} the check was removed. The other descriptions were not changed, so the video features were never
+        tuned to the test video.
+
+  \item \textbf{Features that did not help.} A text-and-context stage and a non-speech-sounds feature were built and
+        tried.
+        \emph{Fix:} both were removed to keep the pipeline focused on the three groups of evidence: speech, medical
+        terms and video.
+\end{enumerate}
+
+% ------------------------------------------------------------------
+\subsection{The LLM decision}
+\begin{enumerate}[resume, leftmargin=*, itemsep=5pt]
+  \item \textbf{Speaker order and run-to-run variation.} The LLM was slightly more confident when the doctor was listed
+        first (95 against 92), and the same question could get a different confidence on another run.
+        \emph{Fix:} at first each question was asked in both speaker orders, three times each, and the answers were
+        averaged. To save calls, the website now asks once per combination at temperature 0, and which real speaker is
+        called X is chosen at random for each recording and combination, so Speaker A is not always listed first. The
+        careful version is kept in the Step~7 experiments.
+\end{enumerate}
+
+% ------------------------------------------------------------------
+\subsection{Running the system}
+\begin{enumerate}[resume, leftmargin=*, itemsep=5pt]
+  \item \textbf{Whisper ran out of memory.} Whisper medium needs about 4.5\,GB, and the laptop has 7.4\,GB, so it
+        swapped to disk and became very slow (18 minutes for MerloLab, and a 24-second Telugu clip that did not finish).
+        \emph{Fix:} each stage runs in its own process, so the memory of one model is given back before the next stage
+        starts. A run that is too slow can be stopped, and the online transcripts (Scribe, Sarvam) avoid the long local
+        run.
+
+  \item \textbf{No way to cancel a long run.} Once started, an analysis could only end by itself.
+        \emph{Fix:} we added a Stop button in the sidebar and in the bottom bar, and a ``stopped'' state for stages.
+        ``Run the remaining stages'' continues from the stopped stage.
+
+  \item \textbf{Restarting the server left a stage running.} When the server was restarted during an analysis, the
+        running stage went on in the background with nobody watching it.
+        \emph{Fix:} stopping the server now stops the running stage first.
+
+  \item \textbf{The server stopped with its terminal.} The website server ended whenever the terminal that started it
+        was closed.
+        \emph{Fix:} the server is started as a background process with its own log file.
+
+  \item \textbf{The ElevenLabs quota was used up.} The free ElevenLabs credits ran out during testing, and further
+        requests were refused.
+        \emph{Fix:} the error is shown clearly in the stage, and the local models or Sarvam can be chosen instead.
+
+  \item \textbf{Telugu transcripts could not be used.} The medical-terms model reads only English, so a Telugu
+        transcript gave no medical terms.
+        \emph{Fix:} we added Sarvam speech-to-text, which can translate Telugu to English, and a switch on the transcript
+        page to read either the English or the original version.
+
+  \item \textbf{A library update broke the video step.} A newer version of the Transformers library returns CLIP's
+        results in a different form, and the video step stopped with an error on the real recording.
+        \emph{Fix:} the code now reads the result in both the old and the new form; the values are unchanged.
+
+  \item \textbf{Resuming did not refresh the decision.} After a failed stage was run again with ``Run the remaining
+        stages'', the decision that had been made without it was kept.
+        \emph{Fix:} a finished stage now runs again when a stage it uses was run again, so the decision always uses the
+        latest features.
+
+  \item \textbf{The Python environment was deleted.} The project had been using the Python packages of an earlier
+        project, and that environment was deleted.
+        \emph{Fix:} all packages were reinstalled in the project's own environment (CPU-only PyTorch, pyannote.audio
+        4.0.3), and the three most version-sensitive models were checked to load.
+
+  \item \textbf{Outputs and notes in the code repository.} The git repository also held results, recordings and notes.
+        \emph{Fix:} only the code is kept in git; recordings, results, uploads, logs and notes (except the main README)
+        are left out.
+\end{enumerate}
