@@ -47,7 +47,6 @@ next step is a larger labelled set of consultations. See the report for the full
 │   ├── 07_experiments/          Step 7  the LLM on every feature combination, repeated
 │   ├── web/                     website: Flask server + React front end
 │   ├── results/llm_sarvam/      Step 7 results on the MerloLab video
-│   ├── report/                  older copy of the report source (use Report Latex/)
 │   ├── recordings.csv           recordings the command-line scripts process
 │   └── requirements.txt
 ├── Report/                      the final report (PDF)
